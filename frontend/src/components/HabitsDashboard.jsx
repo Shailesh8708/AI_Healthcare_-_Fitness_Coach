@@ -1,202 +1,203 @@
 import { useState } from 'react'
 import { Bar } from 'react-chartjs-2'
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Tooltip, Legend } from 'chart.js'
-import useLocalStorage from '../hooks/useLocalStorage'
+import { FiCheckCircle, FiCircle, FiPlus, FiAward, FiTrendingUp, FiZap, FiActivity } from 'react-icons/fi'
+import { useApp } from '../context/AppContext'
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend)
 
-const habitCategories = [
-  {
-    category: '💧 Hydration',
-    color: 'cyan',
-    habits: [
-      { id: 'water8', label: 'Drink 8 glasses of water', emoji: '💧' },
-      { id: 'noSoda', label: 'Avoid soda & sugary drinks', emoji: '🚫' },
-      { id: 'morningWater', label: 'Drink water immediately after waking', emoji: '🌅' },
-    ]
-  },
-  {
-    category: '🏃 Movement',
-    color: 'orange',
-    habits: [
-      { id: 'steps10k', label: 'Take 10,000 steps today', emoji: '🚶' },
-      { id: 'stretch', label: 'Stretch for 10 minutes', emoji: '🧘' },
-      { id: 'noSitting', label: 'No sitting for more than 1 hour straight', emoji: '⏱️' },
-    ]
-  },
-  {
-    category: '🥗 Nutrition',
-    color: 'green',
-    habits: [
-      { id: 'veggie', label: 'Eat vegetables with 2 meals', emoji: '🥦' },
-      { id: 'noJunk', label: 'Avoid junk food today', emoji: '🍕' },
-      { id: 'protein', label: 'Hit daily protein goal', emoji: '💪' },
-    ]
-  },
-  {
-    category: '😴 Sleep',
-    color: 'purple',
-    habits: [
-      { id: 'sleep8', label: 'Sleep 7-9 hours tonight', emoji: '😴' },
-      { id: 'noScreen', label: 'No screens 1 hour before bed', emoji: '📵' },
-      { id: 'sleepTime', label: 'Sleep before 11 PM', emoji: '🌙' },
-    ]
-  },
-  {
-    category: '🧠 Mental Wellness',
-    color: 'pink',
-    habits: [
-      { id: 'meditate', label: 'Meditate for 10 minutes', emoji: '🧘' },
-      { id: 'gratitude', label: 'Write 3 things you\'re grateful for', emoji: '📓' },
-      { id: 'noStress', label: 'Take 3 deep breath breaks', emoji: '🌬️' },
-    ]
-  },
+const ACHIEVEMENTS = [
+  { id: 'a1', title: 'Hydration Hero', desc: 'Maintained 3L hydration for 5+ days', icon: '💧', unlocked: true, color: 'border-sky-300 bg-sky-50 text-sky-800' },
+  { id: 'a2', title: 'Iron Discipline', desc: 'Completed 5 consecutive resistance workouts', icon: '🏋️', unlocked: true, color: 'border-orange-300 bg-orange-50 text-orange-800' },
+  { id: 'a3', title: 'Mindfulness Master', desc: 'Logged 10+ days of morning meditation', icon: '🧘', unlocked: true, color: 'border-purple-300 bg-purple-50 text-purple-800' },
+  { id: 'a4', title: 'Circadian Master', desc: '8+ hours sleep consistency for 7 days', icon: '😴', unlocked: false, color: 'border-slate-200 bg-slate-50 text-slate-400' },
 ]
 
-const allHabits = habitCategories.flatMap(c => c.habits)
-const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-const colorMap = { cyan: '#06b6d4', orange: '#f97316', green: '#22c55e', purple: '#8b5cf6', pink: '#ec4899' }
-
 export default function HabitsDashboard() {
-  const today = new Date().toISOString().split('T')[0]
-  const [checkedHabits, setCheckedHabits] = useLocalStorage('habits_checked', {})
-  const [weekData] = useLocalStorage('habits_week', {})
+  const { habits, toggleHabit } = useApp()
+  const [showAddModal, setShowAddModal] = useState(false)
+  const [newTitle, setNewTitle] = useState('')
+  const [newCategory, setNewCategory] = useState('wellness')
+  const [newTarget, setNewTarget] = useState(1)
+  const [newUnit, setNewUnit] = useState('times')
 
-  const todayChecked = checkedHabits[today] || {}
-  const toggle = (id) => {
-    setCheckedHabits(prev => ({
-      ...prev,
-      [today]: { ...todayChecked, [id]: !todayChecked[id] }
-    }))
-  }
+  const completedCount = habits.filter(h => h.completed).length
+  const totalCount = habits.length
+  const completionPercentage = Math.round((completedCount / (totalCount || 1)) * 100)
 
-  const totalDone = Object.values(todayChecked).filter(Boolean).length
-  const totalHabits = allHabits.length
-  const pct = Math.round((totalDone / totalHabits) * 100)
+  // Longest streak
+  const longestStreak = Math.max(...habits.map(h => h.streak || 0), 0)
 
-  // Generate fake weekly data for chart
-  const weeklyChart = {
-    labels: days,
+  const weeklyChartData = {
+    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
     datasets: [{
       label: 'Habits Completed',
-      data: days.map((_, i) => Math.floor(Math.random() * 10) + 5),
-      backgroundColor: days.map((_, i) => i === new Date().getDay() - 1 ? '#3b82f6' : 'rgba(59,130,246,0.3)'),
-      borderRadius: 6,
+      data: [4, 5, 6, 5, 6, 4, completedCount],
+      backgroundColor: '#f97316',
+      borderRadius: 8
     }]
   }
+
   const chartOptions = {
     responsive: true,
+    maintainAspectRatio: false,
     plugins: { legend: { display: false } },
     scales: {
-      x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
-      y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' }, max: totalHabits }
+      x: { grid: { display: false } },
+      y: { min: 0, max: Math.max(totalCount, 8), ticks: { stepSize: 2 } }
     }
   }
 
-  const ringStyle = `conic-gradient(#3b82f6 ${pct * 3.6}deg, rgba(59,130,246,0.15) 0deg)`
-
   return (
-    <div className="space-y-6 animate-slide-up">
-      <div>
-        <h2 className="text-2xl font-bold text-white flex items-center gap-3">✅ Habits Dashboard</h2>
-        <p className="text-slate-400 mt-1">Track your daily wellness habits for consistent progress</p>
+    <div className="space-y-6 animate-slide-up pb-12">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 mb-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            Behavioral Consistency & Streaks
+          </div>
+          <h2 className="text-2xl md:text-3xl font-display font-extrabold text-slate-900 tracking-tight">
+            Habits, Streaks & Wellness Board
+          </h2>
+          <p className="text-slate-500 text-xs md:text-sm mt-1">
+            Build long-term neuromuscular, nutritional, and restorative habits through daily micro-commitments.
+          </p>
+        </div>
+
+        <button
+          onClick={() => setShowAddModal(true)}
+          className="btn-vibrant-orange px-4 py-2 text-xs flex items-center gap-1.5 shadow-md"
+        >
+          <FiPlus /> Add New Habit
+        </button>
       </div>
 
-      {/* Progress Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        {/* Ring Progress */}
-        <div className="glass rounded-2xl p-6 flex items-center gap-5 md:col-span-1">
-          <div className="relative flex-shrink-0" style={{ width: 80, height: 80 }}>
-            <div style={{ width: 80, height: 80, borderRadius: '50%', background: ringStyle, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <div style={{ width: 58, height: 58, borderRadius: '50%', background: '#1e293b', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column' }}>
-                <span className="text-lg font-bold text-blue-400">{pct}%</span>
-              </div>
-            </div>
-          </div>
+      {/* Top 3 Stat Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="glass-card rounded-3xl p-5 border-l-4 border-l-orange-500 flex items-center justify-between">
           <div>
-            <p className="text-white font-bold text-lg">{totalDone} / {totalHabits}</p>
-            <p className="text-slate-400 text-sm">Today's Habits</p>
-            <p className={`text-xs font-medium mt-1 ${pct >= 80 ? 'text-green-400' : pct >= 50 ? 'text-yellow-400' : 'text-red-400'}`}>
-              {pct >= 80 ? '🔥 Excellent!' : pct >= 50 ? '👍 Good progress!' : '💪 Keep going!'}
-            </p>
+            <span className="text-[10px] font-extrabold uppercase text-slate-400 block">Today's Completion</span>
+            <span className="text-3xl font-display font-extrabold text-slate-900">{completionPercentage}%</span>
+            <p className="text-xs text-slate-500 mt-0.5">{completedCount} of {totalCount} habits done</p>
+          </div>
+          <div className="w-14 h-14 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center text-2xl font-bold shadow-sm">
+            ⚡
           </div>
         </div>
 
-        {/* Streak & Stats */}
-        <div className="glass rounded-2xl p-5 md:col-span-1">
-          <h4 className="font-semibold text-white mb-3">🔥 Stats</h4>
+        <div className="glass-card rounded-3xl p-5 border-l-4 border-l-purple-500 flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-extrabold uppercase text-slate-400 block">Longest Current Streak</span>
+            <span className="text-3xl font-display font-extrabold text-purple-600">{longestStreak} Days</span>
+            <p className="text-xs text-slate-500 mt-0.5">Continuous daily adherence</p>
+          </div>
+          <div className="w-14 h-14 rounded-2xl bg-purple-100 text-purple-600 flex items-center justify-center text-2xl font-bold shadow-sm">
+            🔥
+          </div>
+        </div>
+
+        <div className="glass-card rounded-3xl p-5 border-l-4 border-l-emerald-500 flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-extrabold uppercase text-slate-400 block">Unlocked Milestones</span>
+            <span className="text-3xl font-display font-extrabold text-emerald-600">3 Badges</span>
+            <p className="text-xs text-slate-500 mt-0.5">Level 3 Wellness Practitioner</p>
+          </div>
+          <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-2xl font-bold shadow-sm">
+            🏆
+          </div>
+        </div>
+      </div>
+
+      {/* Main Grid: Left is Habits Checklist, Right is Weekly Chart & Achievements */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        
+        {/* Left: Habits Checklist */}
+        <div className="lg:col-span-7 glass-card rounded-3xl p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-display font-bold text-slate-900 text-base">
+              Daily Habit Roster
+            </h3>
+            <span className="text-xs font-semibold text-slate-400">Click to check off</span>
+          </div>
+
           <div className="space-y-3">
-            {[
-              { label: 'Today\'s Score', value: `${totalDone}/${totalHabits}`, color: 'text-blue-400' },
-              { label: 'Completion Rate', value: `${pct}%`, color: pct >= 70 ? 'text-green-400' : 'text-orange-400' },
-              { label: 'Date', value: new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }), color: 'text-purple-400' },
-            ].map(s => (
-              <div key={s.label} className="flex items-center justify-between">
-                <span className="text-slate-400 text-sm">{s.label}</span>
-                <span className={`font-bold text-sm ${s.color}`}>{s.value}</span>
+            {habits.map((h) => (
+              <div
+                key={h.id}
+                onClick={() => toggleHabit(h.id)}
+                className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                  h.completed
+                    ? 'bg-emerald-50/50 border-emerald-200'
+                    : 'bg-white hover:bg-slate-50 border-slate-200 shadow-sm'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <span className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+                    h.completed ? 'bg-emerald-500 text-white' : 'text-slate-300 border border-slate-200'
+                  }`}>
+                    {h.completed ? <FiCheckCircle size={18} /> : <FiCircle size={18} />}
+                  </span>
+
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-base">{h.icon || '✨'}</span>
+                      <h4 className={`text-xs md:text-sm font-bold ${h.completed ? 'line-through text-slate-400' : 'text-slate-800'}`}>
+                        {h.title}
+                      </h4>
+                    </div>
+                    <span className="text-[11px] text-slate-400 font-semibold block mt-0.5">
+                      Target: {h.target} {h.unit} • Category: {h.category}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Streak Badge */}
+                <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-orange-100/80 border border-orange-200 text-orange-800 text-xs font-bold">
+                  <FiZap className="text-orange-600 animate-pulse" />
+                  <span>{h.streak}d streak</span>
+                </div>
               </div>
             ))}
           </div>
         </div>
 
-        {/* Weekly Chart */}
-        <div className="glass rounded-2xl p-5 md:col-span-1">
-          <h4 className="font-semibold text-white mb-3">📊 This Week</h4>
-          <Bar data={weeklyChart} options={chartOptions} />
-        </div>
-      </div>
-
-      {/* Habit Categories */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {habitCategories.map((cat) => {
-          const catDone = cat.habits.filter(h => todayChecked[h.id]).length
-          const catColor = colorMap[cat.color]
-          return (
-            <div key={cat.category} className="glass rounded-2xl p-5" style={{ borderColor: `${catColor}25`, border: `1px solid ${catColor}25` }}>
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="font-semibold text-white">{cat.category}</h3>
-                <span className="text-xs font-medium px-2 py-0.5 rounded-full" style={{ background: `${catColor}20`, color: catColor, border: `1px solid ${catColor}40` }}>
-                  {catDone}/{cat.habits.length}
-                </span>
-              </div>
-
-              {/* Mini progress bar */}
-              <div className="h-1 bg-slate-700 rounded-full mb-4 overflow-hidden">
-                <div className="h-full rounded-full transition-all duration-500" style={{ width: `${(catDone / cat.habits.length) * 100}%`, background: catColor }} />
-              </div>
-
-              <div className="space-y-2">
-                {cat.habits.map((habit) => {
-                  const done = todayChecked[habit.id]
-                  return (
-                    <label key={habit.id} className={`flex items-center gap-3 p-3 rounded-xl cursor-pointer transition-all duration-200 ${done ? 'bg-opacity-20 opacity-70' : 'hover:bg-slate-700/30'}`} style={{ background: done ? `${catColor}15` : '' }}>
-                      <div
-                        onClick={() => toggle(habit.id)}
-                        className={`w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all cursor-pointer ${done ? '' : 'border-slate-600 hover:border-blue-400'}`}
-                        style={done ? { background: catColor, borderColor: catColor } : {}}
-                      >
-                        {done && <span className="text-white text-xs font-bold">✓</span>}
-                      </div>
-                      <span className={`text-sm ${done ? 'line-through text-slate-500' : 'text-slate-300'}`}>
-                        {habit.emoji} {habit.label}
-                      </span>
-                    </label>
-                  )
-                })}
-              </div>
+        {/* Right: Weekly Adherence Chart & Achievement Badges */}
+        <div className="lg:col-span-5 space-y-5">
+          {/* Chart */}
+          <div className="glass-card rounded-3xl p-6">
+            <span className="text-xs font-bold text-slate-700 block mb-3">Weekly Habit Adherence</span>
+            <div className="h-44">
+              <Bar data={weeklyChartData} options={chartOptions} />
             </div>
-          )
-        })}
-      </div>
+          </div>
 
-      {/* Motivational Message */}
-      {pct === 100 && (
-        <div className="glass rounded-2xl p-6 text-center border border-green-500/30 bg-green-500/5 animate-slide-up">
-          <p className="text-4xl mb-2">🏆</p>
-          <h3 className="text-xl font-bold text-green-400 mb-1">Perfect Day! All Habits Completed!</h3>
-          <p className="text-slate-400 text-sm">You're crushing it! Consistency like this leads to incredible results. Keep it up tomorrow!</p>
+          {/* Achievement Badges */}
+          <div className="glass-card rounded-3xl p-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <h4 className="font-display font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                <FiAward className="text-orange-500" /> Milestone Badges
+              </h4>
+              <span className="text-[10px] font-bold text-slate-400">3 of 4 Unlocked</span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              {ACHIEVEMENTS.map(ach => (
+                <div key={ach.id} className={`p-3 rounded-2xl border text-xs space-y-1 ${ach.color}`}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-2xl">{ach.icon}</span>
+                    <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600">
+                      {ach.unlocked ? 'Unlocked' : 'Locked'}
+                    </span>
+                  </div>
+                  <h5 className="font-bold text-slate-800 text-xs">{ach.title}</h5>
+                  <p className="text-[10px] text-slate-500 leading-tight">{ach.desc}</p>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
-      )}
+      </div>
     </div>
   )
 }

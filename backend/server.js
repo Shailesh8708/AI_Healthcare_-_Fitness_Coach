@@ -10,6 +10,7 @@ const workoutRouter = require('./routes/workout');
 const chatRouter = require('./routes/chat');
 const nutritionRouter = require('./routes/nutrition');
 const routineRouter = require('./routes/routine');
+const appointmentsRouter = require('./routes/appointments');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -34,6 +35,7 @@ app.use('/api/workout', workoutRouter);
 app.use('/api/chat', chatRouter);
 app.use('/api/nutrition', nutritionRouter);
 app.use('/api/routine', routineRouter);
+app.use('/api/appointments', appointmentsRouter);
 
 // Health check
 app.get('/api/health', (req, res) => {
@@ -46,6 +48,17 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Something went wrong on the server.' });
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
+});
+
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`\n⚠️  Port ${PORT} is already in use by another process.`);
+    console.error(`👉 Run: fuser -k ${PORT}/tcp (or npx kill-port ${PORT}) to free port ${PORT}, then re-run npm run dev.\n`);
+    process.exit(1);
+  } else {
+    console.error('Server error:', err);
+    process.exit(1);
+  }
 });
