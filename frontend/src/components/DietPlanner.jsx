@@ -1,12 +1,190 @@
 import { useState } from 'react'
 import axios from 'axios'
-import { FiChevronDown, FiChevronUp, FiPlus, FiCheck, FiPrinter, FiShoppingBag, FiRotateCw, FiClock, FiHeart } from 'react-icons/fi'
+import { FiChevronDown, FiChevronUp, FiPlus, FiCheck, FiPrinter, FiShoppingBag, FiRotateCw, FiClock, FiHeart, FiX } from 'react-icons/fi'
 import { useApp } from '../context/AppContext'
 
 const GOALS = ['Muscle Gain 💪', 'Weight Loss 🔥', 'Maintenance ⚖️', 'Athletic Stamina 🏃']
 const ACTIVITIES = ['Sedentary 🛋️', 'Lightly Active 🚶', 'Moderately Active 🏋️', 'Very Active 🏃', 'Extra Active ⚡']
-const DIET_TYPES = ['Balanced / Mediterranean', 'Vegetarian', 'Vegan', 'Keto / Low Carb', 'Pescatarian', 'High Protein']
-const ALLERGIES_LIST = ['Dairy / Lactose', 'Gluten', 'Peanuts & Tree Nuts', 'Shellfish', 'Soy', 'Eggs']
+const DIET_TYPES = ['Balanced / Mediterranean', 'Vegan', 'Keto / Low Carb', 'Pescatarian', 'High Protein']
+const DIET_CHOICES = ['Vegetarian', 'Non-Vegetarian']
+const HEIGHT_UNITS = ['cm', 'ft-in', 'in']
+const PREFERENCE_GROUPS = {
+  milk: ['Milk', 'Dairy', 'Cheese', 'Butter', 'Cream', 'Yogurt'],
+  nut: ['Peanuts', 'Almonds', 'Cashews', 'Walnuts', 'Tree nuts'],
+  gluten: ['Wheat', 'Barley', 'Rye', 'Gluten'],
+  seafood: ['Fish', 'Shrimp', 'Crab', 'Prawns', 'Shellfish'],
+  egg: ['Eggs', 'Egg-based products'],
+  soy: ['Soybeans', 'Tofu', 'Soy milk']
+}
+
+function heightInCentimeters(form) {
+  if (form.heightUnit === 'cm') return Number(form.heightCm)
+  if (form.heightUnit === 'in') return Number(form.heightInches) * 2.54
+
+  const feet = Number(form.heightFeet)
+  const inches = Number(form.heightRemainderInches)
+  if (!Number.isInteger(feet) || !Number.isFinite(inches) || inches < 0 || inches >= 12) return NaN
+  return (feet * 12 + inches) * 2.54
+}
+
+function switchHeightUnit(form, unit) {
+  const heightCm = heightInCentimeters(form)
+  if (!Number.isFinite(heightCm)) {
+    return {
+      ...form,
+      heightUnit: unit,
+      ...(unit === 'cm' ? { heightCm: '' } : {}),
+      ...(unit === 'in' ? { heightInches: '' } : {}),
+      ...(unit === 'ft-in' ? { heightFeet: '', heightRemainderInches: '' } : {})
+    }
+  }
+
+  const totalInches = heightCm / 2.54
+  const feet = Math.floor(totalInches / 12)
+  return {
+    ...form,
+    heightUnit: unit,
+    heightCm,
+    heightInches: totalInches,
+    heightFeet: feet,
+    heightRemainderInches: totalInches - feet * 12
+  }
+}
+
+function validateForm(form) {
+  const errors = {}
+  const age = Number(form.age)
+  const weight = Number(form.weight)
+  const heightCm = heightInCentimeters(form)
+
+  if (!String(form.age).trim() || !Number.isInteger(age) || age < 18 || age > 100) {
+    errors.age = age > 0 && age < 18
+      ? 'This planner is intended for adults 18 and older. Minors should seek age-appropriate nutritional guidance from a qualified healthcare professional.'
+      : 'Enter a whole-number age from 18 to 100 years.'
+  }
+  if (!String(form.weight).trim() || !Number.isFinite(weight) || weight < 25 || weight > 300) {
+    errors.weight = 'Enter a weight from 25 to 300 kg.'
+  }
+  if (!HEIGHT_UNITS.includes(form.heightUnit)) {
+    errors.height = 'Choose a supported height unit.'
+  } else if (form.heightUnit === 'ft-in' && !Number.isInteger(Number(form.heightFeet))) {
+    errors.height = 'Enter a whole number of feet.'
+  } else if (!Number.isFinite(heightCm) || heightCm < 100 || heightCm > 250) {
+    errors.height = 'Enter a height equivalent to 100–250 cm. Feet and inches must be valid.'
+  }
+  if (!DIET_CHOICES.includes(form.dietType)) errors.dietType = 'Choose a dietary preference.'
+  if (!DIET_TYPES.includes(form.dietPreference)) errors.dietPreference = 'Choose a valid diet style.'
+  for (const key of ['allergies', 'exclusions']) {
+    if (!Array.isArray(form[key]) || form[key].length > 30 || form[key].some(value =>
+      typeof value !== 'string' || !value.trim() || value.trim().length > 80 || /[\u0000-\u001f]/.test(value)
+    )) {
+      errors[key] = 'Enter up to 30 food preferences, each 1–80 characters.'
+    }
+  }
+  return errors
+}
+
+function getPreferenceSuggestions(query) {
+  const normalized = query.trim().toLowerCase()
+  if (!normalized) return []
+
+  const matchingGroup = Object.entries(PREFERENCE_GROUPS).find(([key, values]) =>
+    key.includes(normalized) || values.some(value => value.toLowerCase().includes(normalized))
+  )
+  const suggestions = matchingGroup
+    ? matchingGroup[1]
+    : Object.values(PREFERENCE_GROUPS).flat().filter(value => value.toLowerCase().includes(normalized))
+  return [...new Set(suggestions)].slice(0, 6)
+}
+
+function PreferenceField({ title, values, onAdd, onRemove, error }) {
+  const [input, setInput] = useState('')
+  const [activeSuggestion, setActiveSuggestion] = useState(-1)
+  const suggestions = getPreferenceSuggestions(input).filter(suggestion =>
+    !values.some(value => value.toLowerCase() === suggestion.toLowerCase())
+  )
+  const canAddCustom = input.trim() && !values.some(value => value.toLowerCase() === input.trim().toLowerCase())
+
+  const add = value => {
+    onAdd(value)
+    setInput('')
+    setActiveSuggestion(-1)
+  }
+
+  return (
+    <div>
+      <label className="text-xs font-bold text-slate-600 block mb-1.5">{title}</label>
+      <div className="flex flex-wrap gap-1.5 mb-2">
+        {values.map(value => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => onRemove(value)}
+            aria-label={`Remove ${value}`}
+            className="px-3 py-1 rounded-xl text-xs font-semibold bg-rose-500 text-white shadow-sm inline-flex items-center gap-1"
+          >
+            {value} <FiX />
+          </button>
+        ))}
+      </div>
+      <input
+        type="text"
+        value={input}
+        onChange={event => { setInput(event.target.value); setActiveSuggestion(-1) }}
+        onKeyDown={event => {
+          if (event.key === 'ArrowDown' && suggestions.length) {
+            event.preventDefault()
+            setActiveSuggestion(index => (index + 1) % suggestions.length)
+          } else if (event.key === 'ArrowUp' && suggestions.length) {
+            event.preventDefault()
+            setActiveSuggestion(index => (index <= 0 ? suggestions.length - 1 : index - 1))
+          } else if (event.key === 'Escape') {
+            setActiveSuggestion(-1)
+          } else if (event.key === 'Enter' && input.trim()) {
+            event.preventDefault()
+            add(activeSuggestion >= 0 ? suggestions[activeSuggestion] : input)
+          } else if (event.key === 'Backspace' && !input && values.length) {
+            onRemove(values[values.length - 1])
+          }
+        }}
+        aria-label={`Type ${title.toLowerCase()}`}
+        aria-autocomplete="list"
+        aria-expanded={suggestions.length > 0 || !!canAddCustom}
+        aria-invalid={!!error}
+        className={`input-futuristic w-full text-xs ${error ? 'border-rose-500' : ''}`}
+        placeholder={`Type ${title.toLowerCase()}`}
+      />
+      {error && <p role="alert" className="text-[11px] text-rose-600 mt-1">{error}</p>}
+      {(suggestions.length > 0 || canAddCustom) && (
+        <div className="flex flex-wrap gap-1.5 mt-2" role="listbox" aria-label={`Suggested ${title.toLowerCase()}`}>
+          {suggestions.map((suggestion, index) => (
+            <button
+              key={suggestion}
+              type="button"
+              role="option"
+              aria-selected={index === activeSuggestion}
+              onClick={() => add(suggestion)}
+              className={`px-3 py-1 rounded-xl text-xs font-semibold ${index === activeSuggestion ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+            >
+              <FiPlus className="inline" /> {suggestion}
+            </button>
+          ))}
+          {canAddCustom && (
+            <button
+              type="button"
+              role="option"
+              aria-selected="false"
+              onClick={() => add(input)}
+              className="px-3 py-1 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+            >
+              <FiPlus className="inline" /> Add “{input.trim()}”
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export default function DietPlanner() {
   const { profile, activeDietPlan, setActiveDietPlan, addMeal } = useApp()
@@ -14,11 +192,20 @@ export default function DietPlanner() {
   const [form, setForm] = useState({
     age: profile.age || 28,
     weight: profile.weight || 74,
-    height: profile.height || 178,
-    goal: profile.goal === 'muscle_gain' ? 'Muscle Gain 💪' : 'Weight Loss 🔥',
+    heightCm: profile.height || 178,
+    heightInches: (profile.height || 178) / 2.54,
+    heightFeet: Math.floor(((profile.height || 178) / 2.54) / 12),
+    heightRemainderInches: (((profile.height || 178) / 2.54) % 12),
+    heightUnit: 'cm',
+    goal: profile.goal === 'weight_loss' ? 'Weight Loss 🔥'
+      : profile.goal === 'maintenance' ? 'Maintenance ⚖️'
+      : profile.goal === 'stamina' ? 'Athletic Stamina 🏃'
+      : 'Muscle Gain 💪',
     activityLevel: 'Moderately Active 🏋️',
     dietPreference: 'Balanced / Mediterranean',
-    allergies: profile.allergies || [],
+    dietType: profile.dietPreference === 'vegetarian' ? 'Vegetarian' : 'Non-Vegetarian',
+    allergies: Array.isArray(profile.allergies) ? profile.allergies : [],
+    exclusions: [],
     prepTime: '20-30 min',
     budget: 'Standard Balanced'
   })
@@ -29,23 +216,48 @@ export default function DietPlanner() {
   const [loggedMealIds, setLoggedMealIds] = useState({})
   const [showGroceryList, setShowGroceryList] = useState(false)
   const [checkedGrocery, setCheckedGrocery] = useState({})
+  const [formError, setFormError] = useState('')
+  const [validationErrors, setValidationErrors] = useState({})
 
-  const toggleAllergy = (allergy) => {
+  const updateForm = (key, value) => {
+    setForm(prev => ({ ...prev, [key]: value }))
+    setValidationErrors(prev => ({ ...prev, [key]: '' }))
+    setFormError('')
+  }
+
+  const addPreference = (key, value) => {
+    const trimmed = value.trim()
+    if (!trimmed) return
     setForm(prev => {
-      const exists = prev.allergies.includes(allergy)
-      return {
-        ...prev,
-        allergies: exists ? prev.allergies.filter(a => a !== allergy) : [...prev.allergies, allergy]
-      }
+      if (prev[key].some(item => item.toLowerCase() === trimmed.toLowerCase())) return prev
+      return { ...prev, [key]: [...prev[key], trimmed] }
     })
   }
 
+  const removePreference = (key, value) => {
+    setForm(prev => ({ ...prev, [key]: prev[key].filter(item => item !== value) }))
+  }
+
   const generatePlan = async () => {
+    const errors = validateForm(form)
+    setValidationErrors(errors)
+    if (Object.values(errors).some(Boolean)) {
+      return
+    }
+
+    setFormError('')
     setLoading(true)
     try {
       const res = await axios.post('/api/diet/plan', {
         ...form,
-        goal: form.goal.toLowerCase().includes('loss') ? 'weight_loss' : 'muscle_gain'
+        height: heightInCentimeters(form),
+        heightInput: form.heightUnit === 'cm' ? form.heightCm : form.heightUnit === 'in' ? form.heightInches : undefined,
+        heightFeet: form.heightUnit === 'ft-in' ? form.heightFeet : undefined,
+        heightRemainderInches: form.heightUnit === 'ft-in' ? form.heightRemainderInches : undefined,
+        goal: form.goal.toLowerCase().includes('loss') ? 'weight_loss'
+          : form.goal.toLowerCase().includes('maintenance') ? 'maintenance'
+          : form.goal.toLowerCase().includes('stamina') ? 'stamina'
+          : 'muscle_gain'
       })
 
       const generatedPlan = res.data
@@ -54,6 +266,7 @@ export default function DietPlanner() {
       setActiveDayIndex(0)
     } catch (err) {
       console.error('Diet plan error:', err)
+      setFormError(err.response?.data?.error || 'Unable to generate a diet plan. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -173,39 +386,96 @@ export default function DietPlanner() {
           <span>⚙️</span> Metabolic & Dietary Preferences
         </h3>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
           <div>
             <label className="text-xs font-bold text-slate-600 block mb-1">Age</label>
             <input
               type="number"
+              min="18"
+              max="100"
+              step="1"
               value={form.age}
-              onChange={e => setForm(p => ({ ...p, age: e.target.value }))}
-              className="input-futuristic w-full text-xs"
+              onChange={e => updateForm('age', e.target.value)}
+              aria-invalid={!!validationErrors.age}
+              className={`input-futuristic w-full text-xs ${validationErrors.age ? 'border-rose-500' : ''}`}
             />
+            {validationErrors.age && <p role="alert" className="text-[11px] text-rose-600 mt-1">{validationErrors.age}</p>}
           </div>
           <div>
             <label className="text-xs font-bold text-slate-600 block mb-1">Weight (kg)</label>
             <input
               type="number"
+              min="25"
+              max="300"
+              step="0.1"
               value={form.weight}
-              onChange={e => setForm(p => ({ ...p, weight: e.target.value }))}
-              className="input-futuristic w-full text-xs"
+              onChange={e => updateForm('weight', e.target.value)}
+              aria-invalid={!!validationErrors.weight}
+              className={`input-futuristic w-full text-xs ${validationErrors.weight ? 'border-rose-500' : ''}`}
             />
+            {validationErrors.weight && <p role="alert" className="text-[11px] text-rose-600 mt-1">{validationErrors.weight}</p>}
           </div>
           <div>
-            <label className="text-xs font-bold text-slate-600 block mb-1">Height (cm)</label>
-            <input
-              type="number"
-              value={form.height}
-              onChange={e => setForm(p => ({ ...p, height: e.target.value }))}
-              className="input-futuristic w-full text-xs"
-            />
+            <label className="text-xs font-bold text-slate-600 flex items-center justify-between mb-1">
+              <span>Height</span>
+              <select
+                aria-label="Height unit"
+                value={form.heightUnit}
+                onChange={e => setForm(prev => switchHeightUnit(prev, e.target.value))}
+                className="input-futuristic text-xs"
+              >
+                <option value="cm">cm</option>
+                <option value="ft-in">ft + in</option>
+                <option value="in">inches</option>
+              </select>
+            </label>
+            {form.heightUnit === 'ft-in' ? (
+              <div className="grid grid-cols-2 gap-1.5">
+                <input
+                  type="number"
+                  min="0"
+                  max="8"
+                  step="1"
+                  value={form.heightFeet}
+                  onChange={e => updateForm('heightFeet', e.target.value)}
+                  aria-label="Height in feet"
+                  aria-invalid={!!validationErrors.height}
+                  className={`input-futuristic w-full text-xs ${validationErrors.height ? 'border-rose-500' : ''}`}
+                  placeholder="feet"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  max="11.9"
+                  step="0.1"
+                  value={form.heightRemainderInches}
+                  onChange={e => updateForm('heightRemainderInches', e.target.value)}
+                  aria-label="Remaining height in inches"
+                  aria-invalid={!!validationErrors.height}
+                  className={`input-futuristic w-full text-xs ${validationErrors.height ? 'border-rose-500' : ''}`}
+                  placeholder="inches"
+                />
+              </div>
+            ) : (
+              <input
+                type="number"
+                min={form.heightUnit === 'cm' ? '100' : '39.37007874'}
+                max={form.heightUnit === 'cm' ? '250' : '98.42519685'}
+                step="0.1"
+                value={form.heightUnit === 'cm' ? form.heightCm : form.heightInches}
+                onChange={e => updateForm(form.heightUnit === 'cm' ? 'heightCm' : 'heightInches', e.target.value)}
+                aria-label={`Height in ${form.heightUnit === 'cm' ? 'centimeters' : 'inches'}`}
+                aria-invalid={!!validationErrors.height}
+                className={`input-futuristic w-full text-xs ${validationErrors.height ? 'border-rose-500' : ''}`}
+              />
+            )}
+            {validationErrors.height && <p role="alert" className="text-[11px] text-rose-600 mt-1">{validationErrors.height}</p>}
           </div>
           <div>
             <label className="text-xs font-bold text-slate-600 block mb-1">Primary Goal</label>
             <select
               value={form.goal}
-              onChange={e => setForm(p => ({ ...p, goal: e.target.value }))}
+              onChange={e => updateForm('goal', e.target.value)}
               className="input-futuristic w-full text-xs"
             >
               {GOALS.map(g => <option key={g} value={g}>{g}</option>)}
@@ -215,17 +485,19 @@ export default function DietPlanner() {
             <label className="text-xs font-bold text-slate-600 block mb-1">Diet Style</label>
             <select
               value={form.dietPreference}
-              onChange={e => setForm(p => ({ ...p, dietPreference: e.target.value }))}
+              onChange={e => updateForm('dietPreference', e.target.value)}
+              aria-invalid={!!validationErrors.dietPreference}
               className="input-futuristic w-full text-xs"
             >
               {DIET_TYPES.map(d => <option key={d} value={d}>{d}</option>)}
             </select>
+            {validationErrors.dietPreference && <p role="alert" className="text-[11px] text-rose-600 mt-1">{validationErrors.dietPreference}</p>}
           </div>
           <div>
             <label className="text-xs font-bold text-slate-600 block mb-1">Prep Time</label>
             <select
               value={form.prepTime}
-              onChange={e => setForm(p => ({ ...p, prepTime: e.target.value }))}
+              onChange={e => updateForm('prepTime', e.target.value)}
               className="input-futuristic w-full text-xs"
             >
               <option value="15-20 min">Quick (&lt; 20 min)</option>
@@ -235,27 +507,49 @@ export default function DietPlanner() {
           </div>
         </div>
 
-        {/* Allergy Tags */}
-        <div className="pt-2">
-          <label className="text-xs font-bold text-slate-600 block mb-1.5">Food Allergies & Exclusions</label>
-          <div className="flex flex-wrap gap-1.5">
-            {ALLERGIES_LIST.map(alg => {
-              const selected = form.allergies.includes(alg)
-              return (
-                <button
-                  key={alg}
-                  type="button"
-                  onClick={() => toggleAllergy(alg)}
-                  className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all ${
-                    selected ? 'bg-rose-500 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {selected ? '✕ ' : '+ '} {alg}
-                </button>
-              )
-            })}
+        <div>
+          <label className="text-xs font-bold text-slate-600 block mb-1.5">Dietary Preference</label>
+          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1" role="group" aria-label="Dietary preference">
+            {DIET_CHOICES.map(choice => (
+              <button
+                key={choice}
+                type="button"
+                aria-pressed={form.dietType === choice}
+                onClick={() => updateForm('dietType', choice)}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors ${form.dietType === choice ? 'bg-emerald-500 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}`}
+              >
+                {choice}
+              </button>
+            ))}
           </div>
+          {validationErrors.dietType && <p role="alert" className="text-[11px] text-rose-600 mt-1">{validationErrors.dietType}</p>}
         </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+          <PreferenceField
+            title="Food Allergies"
+            values={form.allergies}
+            onAdd={value => addPreference('allergies', value)}
+            onRemove={value => removePreference('allergies', value)}
+            error={validationErrors.allergies}
+          />
+          <PreferenceField
+            title="Food Exclusions"
+            values={form.exclusions}
+            onAdd={value => addPreference('exclusions', value)}
+            onRemove={value => removePreference('exclusions', value)}
+            error={validationErrors.exclusions}
+          />
+        </div>
+        {(form.allergies.length > 0) && (
+          <p className="text-[11px] text-amber-700" role="note">
+            AI-generated meal plans cannot guarantee allergen safety. Check labels and preparation practices to avoid cross-contact.
+          </p>
+        )}
+
+        {formError && (
+          <p role="alert" className="text-xs font-semibold text-rose-600">{formError}</p>
+        )}
 
         <div className="pt-3">
           <button
