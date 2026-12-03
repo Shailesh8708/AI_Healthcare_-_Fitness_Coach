@@ -89,7 +89,7 @@ export default function Sidebar({ activeSection, onNavigate }) {
               <span className="text-base w-7 h-7 rounded-lg flex items-center justify-center bg-white shadow-3d flex-shrink-0 group-hover:scale-110 transition-transform">
                 {item.emoji}
               </span>
-              <span className="text-xs tracking-tight">{item.label}</span>
+              <span className="text-sm tracking-tight">{item.label}</span>
 
               {item.badge && (
                 <span className="ml-auto text-[9px] font-extrabold px-1.5 py-0.5 rounded-md bg-white/90 border border-slate-200 text-slate-600 shadow-sm">
